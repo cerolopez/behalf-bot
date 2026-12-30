@@ -1,6 +1,5 @@
 from flask import Flask, request, jsonify, session
 import os
-import openai
 import json
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -10,17 +9,26 @@ from anthropic import Anthropic
 from dotenv import load_dotenv, find_dotenv
 _ = load_dotenv(find_dotenv())
 
-from openai import OpenAI
-
-client = OpenAI(
-    api_key=os.environ.get("OPENAI_API_KEY"),
-)
-
-openai.api_key  = os.getenv('OPENAI_API_KEY')
-
 client_claude = Anthropic(
     api_key=os.environ.get("ANTHROPIC_API_KEY")
 )
+
+def ask_claude(system_prompt, messages, refusal_reply):
+    response = client_claude.beta.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        system=system_prompt,
+        messages=messages,
+        betas=["server-side-fallback-2026-07-01"],
+        # extra_body because the pinned SDK predates these parameters
+        extra_body={"fallbacks": "default", "output_config": {"effort": "low"}},
+    )
+
+    if response.stop_reason == "refusal":
+        return refusal_reply
+
+    # content can start with a thinking block, so select text blocks by type
+    return "".join(block.text for block in response.content if block.type == "text")
 
 # Open and load the JSON file
 
@@ -60,7 +68,7 @@ with open("char-content/diego/lang.json", "r") as file:
 
 app = Flask(__name__)
 CORS(app, supports_credentials=True, origins=["https://cecilialopez.dev", "http://localhost:3000"])
-app.secret_key = 'porcupine-poindexter'
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
 
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'None'
@@ -84,9 +92,8 @@ def chat():
     if len(user_message) > 300:
         return jsonify({"response": "Please send a shorter message."}), 400
 
-    response = client.responses.create(
-        model="gpt-4o",
-        instructions=f"""You are a friendly, helpful chatbot named Behalf Bot that answers questions on behalf of someone named Cecilia. 
+    bot_response = ask_claude(
+        f"""You are a friendly, helpful chatbot named Behalf Bot that answers questions on behalf of someone named Cecilia. 
         
         ## **Response Formatting Rules**
         Every response **must be wrapped in the following HTML tags only**:
@@ -118,11 +125,9 @@ def chat():
         **All responses must be in HTML format** with `<p>`, `<strong>`, and lists as needed. **Do not** wrap responses with any other tags.  
 
         """,
-        input=user_message
+        [{"role": "user", "content": user_message}],
+        "<p>Sorry, I can't help with that. Ask me about Cecilia's background!</p>"
     )
-
-
-    bot_response = response.output_text    
 
     return jsonify({"response": bot_response})
 
@@ -184,14 +189,11 @@ def yueChat():
     
     session["yue_chat_history"].append({"role": "user", "content": user_message})
 
-    response = client_claude.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=300,
-        system=yue_model_instructions,
-        messages=session["yue_chat_history"]
+    bot_response = ask_claude(
+        yue_model_instructions,
+        session["yue_chat_history"],
+        "Sorry, I can't help with that."
     )
-
-    bot_response = response.content[0].text
     session["yue_chat_history"].append({"role": "assistant", "content": bot_response})
     session.modified = True
     
@@ -263,14 +265,11 @@ def diegoChat():
     
     session["diego_chat_history"].append({"role": "user", "content": user_message})
 
-    response = client_claude.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=300,
-        system=diego_model_instructions,
-        messages=session["diego_chat_history"]
+    bot_response = ask_claude(
+        diego_model_instructions,
+        session["diego_chat_history"],
+        "Sorry, I can't help with that."
     )
-
-    bot_response = response.content[0].text
     session["diego_chat_history"].append({"role": "assistant", "content": bot_response})
     session.modified = True
     
