@@ -1,6 +1,5 @@
 from flask import Flask, render_template, request, jsonify, send_from_directory
 import os
-import openai
 from anthropic import Anthropic
 import json
 from flask_limiter import Limiter
@@ -9,19 +8,28 @@ from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv, find_dotenv
 _ = load_dotenv(find_dotenv())
 
-from openai import OpenAI
-
 model_instructions = "You are Maya, a lifestyle influencer who posts about sustainable living. Respond to user messages as Maya would. Keep responses engaging and on-brand."
-
-client = OpenAI(
-    api_key=os.environ.get("OPENAI_API_KEY"),
-)
 
 client_claude = Anthropic(
     api_key=os.environ.get("ANTHROPIC_API_KEY")
 )
 
-openai.api_key  = os.getenv('OPENAI_API_KEY')
+def ask_claude(system_prompt, user_message):
+    response = client_claude.beta.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        system=system_prompt,
+        messages=[{"role": "user", "content": user_message}],
+        betas=["server-side-fallback-2026-07-01"],
+        # extra_body because the pinned SDK predates these parameters
+        extra_body={"fallbacks": "default", "output_config": {"effort": "low"}},
+    )
+
+    if response.stop_reason == "refusal":
+        return "<p>Sorry, I can't help with that. Ask me about Cecilia's background!</p>"
+
+    # content can start with a thinking block, so select text blocks by type
+    return "".join(block.text for block in response.content if block.type == "text")
 
 # Open and load the JSON file
 with open("content/employment-history.json", "r") as file:
@@ -74,9 +82,8 @@ def chat():
     if len(user_message) > 300:
         return jsonify({"response": "Please send a shorter message."}), 400
 
-    response = client.responses.create(
-        model="gpt-4o",
-        instructions=f"""You are a friendly, helpful chatbot named Behalf Bot that answers questions on behalf of someone named Cecilia. 
+    bot_response = ask_claude(
+        f"""You are a friendly, helpful chatbot named Behalf Bot that answers questions on behalf of someone named Cecilia. 
         
         ## **Response Formatting Rules**
         Every response **must be wrapped in the following HTML tags only**:
@@ -108,11 +115,8 @@ def chat():
         **All responses must be in HTML format** with `<p>`, `<strong>`, and lists as needed. **Do not** wrap responses with any other tags.  
 
         """,
-        input=user_message
+        user_message
     )
-
-
-    bot_response = response.output_text    
 
     return jsonify({"response": bot_response})
 
@@ -145,13 +149,7 @@ def chatGPT():
     if len(user_message) > 300:
         return jsonify({"response": "Please send a shorter message."}), 400
 
-    response = client.responses.create(
-        model="gpt-4o",
-        instructions=model_instructions,
-        input=user_message
-    )
-
-    bot_response = response.output_text    
+    bot_response = ask_claude(model_instructions, user_message)
 
     return jsonify({"response": bot_response})
 
