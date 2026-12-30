@@ -3,13 +3,13 @@
         {
             "category": "prompt engineering",
             "skills": [
-                "Python",
-                "Jupyter Notebook",
-                "OpenAI API",
-                "Anthropic API",
                 "linguistics",
-                "writing",
-                "AI content writing"
+                "zero shot prompting",
+                "few shot prompting", 
+                "chain of thought prompting", 
+                "Python",
+                "OpenAI API",
+                "Anthropic API"
             ]
         },
         {

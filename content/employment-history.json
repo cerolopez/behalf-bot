@@ -1,6 +1,15 @@
 {
     "employment_history": [
         {
+            "company": "Apple via TekSystems", 
+            "role": "AI Linguist", 
+            "start_date": "04-2026",
+            "end_date": "present",
+            "responsibilities": [
+                "Developing and testing LLM autograder prompts for several evaluation categories of AI-generated app review summaries", "Evaluating the quality of AI-generated content against established criteria"
+            ]
+        },
+        {
             "company": "Fleek", 
             "role": "AI/Prompt Engineer", 
             "start_date": "08-2025",
